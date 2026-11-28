@@ -3858,18 +3858,22 @@ test("Plan 02: i18n static extraction helpers, formatLocalizedComboDescription, 
       try {
         model.setPendingConfirmTichu({ grand: true, msg: "Confirm?" });
         const grandHtml = serializeLitTemplate(ab.render());
-        assert.ok(grandHtml.includes("«No Grand Tichu»"));
+        assert.ok(grandHtml.includes("«Cancel»"));
         assert.ok(grandHtml.includes("«Confirm»"));
         assert.ok(grandHtml.includes('id="confirmTichu"'));
         assert.ok(grandHtml.includes("bgabutton_blue"));
         assert.ok(grandHtml.includes("confirm-grand-tichu"));
+        assert.match(grandHtml, /id="play_button"[^>]*>[\s\S]*id="confirmTichu"/);
+        assert.match(grandHtml, /id="pass_button"[^>]*>[\s\S]*id="cancelTichu"/);
 
         model.setPendingConfirmTichu({ grand: false, msg: "Confirm?" });
         const tichuHtml = serializeLitTemplate(ab.render());
-        assert.ok(tichuHtml.includes("«No Tichu»"));
+        assert.ok(tichuHtml.includes("«Cancel»"));
         assert.ok(tichuHtml.includes("«Confirm»"));
         assert.ok(tichuHtml.includes('id="confirmTichu"'));
         assert.ok(tichuHtml.includes("bgabutton_green"));
+        assert.match(tichuHtml, /id="bomb_button"[^>]*>[\s\S]*id="cancelTichu"/);
+        assert.match(tichuHtml, /id="tichu_button"[^>]*>[\s\S]*id="confirmTichu"/);
       } finally {
         ab.disconnectedCallback();
         model.setPendingConfirmTichu(null);
@@ -7714,11 +7718,17 @@ test("Mobile Step 4: centered last-played cards, fluid trick modal, responsive a
           trickModal.disconnectedCallback();
         }
 
-        // 3. Responsive <tichu-action-bar> breakpoints & pre-play single-row collapse
+        // 3. Responsive <tichu-action-bar> breakpoints & fixed 2-row mobile grid across all states
         const abCss = (TichuActionBar.styles || [])
           .map((s: any) => s?.cssText ?? String(s ?? ""))
           .join("\n");
-        assert.ok(abCss.includes("#buttons.compact-mobile.compact-single-row"));
+        assert.ok(abCss.includes("grid-template-rows: repeat(2, minmax(36px, auto))"));
+        assert.equal(abCss.includes("compact-single-row"), false);
+        assert.equal(abCss.includes("preplay-bar"), false);
+        assert.equal(abCss.includes("give-cards-active"), false);
+        assert.equal(abCss.includes("compact-two-col-top"), false);
+        assert.equal(abCss.includes("compact-top-only"), false);
+        assert.equal(abCss.includes("span-two"), false);
 
         const bar = new TichuActionBar();
         bar.performUpdate = () => {};
@@ -7734,23 +7744,35 @@ test("Mobile Step 4: centered last-played cards, fluid trick modal, responsive a
           assert.equal(mobilePlayHtml.includes("compact-single-row"), false);
 
           model.update({ stateName: "playCombo" });
-          assert.equal(serializeLitTemplate(bar.render()).includes("compact-single-row"), false);
+          assert.ok(serializeLitTemplate(bar.render()).includes("compact-mobile"));
 
           model.update({ stateName: "grandTichuBets" });
           const gtMobileHtml = serializeLitTemplate(bar.render());
-          assert.ok(gtMobileHtml.includes("compact-single-row"));
-          assert.ok(gtMobileHtml.includes("preplay-bar"));
+          assert.ok(gtMobileHtml.includes("compact-mobile"));
+          assert.equal(gtMobileHtml.includes("compact-single-row"), false);
+          assert.equal(gtMobileHtml.includes("preplay-bar"), false);
 
           model.update({ stateName: "giveCards" });
           const giveMobileHtml = serializeLitTemplate(bar.render());
-          assert.ok(giveMobileHtml.includes("compact-single-row"));
-          assert.ok(giveMobileHtml.includes("preplay-bar"));
-          assert.ok(giveMobileHtml.includes("give-cards-active"));
+          assert.ok(giveMobileHtml.includes("compact-mobile"));
+          assert.equal(giveMobileHtml.includes("compact-single-row"), false);
+          assert.equal(giveMobileHtml.includes("give-cards-active"), false);
+
+          model.update({ stateName: "mahjongPlay" });
+          const mahjongMobileHtml = serializeLitTemplate(bar.render());
+          assert.ok(mahjongMobileHtml.includes("compact-mobile"));
+          assert.equal(mahjongMobileHtml.includes("compact-two-col-top"), false);
+
+          model.update({ stateName: "phoenixPlay" });
+          const phoenixMobileHtml = serializeLitTemplate(bar.render());
+          assert.ok(phoenixMobileHtml.includes("compact-mobile"));
+          assert.equal(phoenixMobileHtml.includes("compact-top-only"), false);
+          assert.equal(phoenixMobileHtml.includes("span-two"), false);
 
           bar.updateResponsiveMode(900);
           const giveDesktopHtml = serializeLitTemplate(bar.render());
-          assert.equal(giveDesktopHtml.includes("compact-single-row"), false);
-          assert.ok(giveDesktopHtml.includes("preplay-bar"));
+          assert.equal(giveDesktopHtml.includes("compact-"), false);
+          assert.equal(giveDesktopHtml.includes("preplay-bar"), false);
 
           model.update({ stateName: "playComboOpen" });
         } finally {
@@ -8061,12 +8083,20 @@ test("Mobile-only Tichu confirmation triggers standard backend confirmTichu flow
         assert.ok(confirmHtml.includes('id="confirm_tichu_msg"'));
         assert.ok(confirmHtml.includes("Are you sure you want to call Tichu?"));
         assert.ok(confirmHtml.includes('id="cancelTichu"'));
-        assert.ok(confirmHtml.includes("No Tichu"));
+        assert.ok(confirmHtml.includes("Cancel"));
         assert.ok(confirmHtml.includes('id="confirmTichu"'));
         assert.ok(confirmHtml.includes("Confirm"));
         assert.ok(confirmHtml.includes("bgabutton_green"));
+        assert.match(
+          confirmHtml,
+          /id="bomb_button"[^>]*>[\s\S]*id="cancelTichu"[^>]*bgabutton_gray/,
+        );
+        assert.match(
+          confirmHtml,
+          /id="tichu_button"[^>]*>[\s\S]*id="confirmTichu"[^>]*bgabutton_green/,
+        );
 
-        // Clicking "No Tichu" clears pendingConfirmTichu without sending any action
+        // Clicking "Cancel" clears pendingConfirmTichu without sending any action
         ui.onCancelConfirmTichu();
         assert.equal(taken.length, 0);
         assert.equal(model.getState().pendingConfirmTichu, null);
@@ -8091,10 +8121,17 @@ test("Mobile-only Tichu confirmation triggers standard backend confirmTichu flow
         });
         const gtConfirmHtml = serializeLitTemplate(bar.render());
         assert.ok(gtConfirmHtml.includes("confirm-grand-tichu"));
-        assert.ok(gtConfirmHtml.includes("confirm-preplay"));
-        assert.ok(gtConfirmHtml.includes("No Grand Tichu"));
+        assert.equal(gtConfirmHtml.includes("confirm-preplay"), false);
+        assert.match(
+          gtConfirmHtml,
+          /id="play_button"[^>]*>[\s\S]*id="confirmTichu"[^>]*bgabutton_blue/,
+        );
+        assert.match(
+          gtConfirmHtml,
+          /id="pass_button"[^>]*>[\s\S]*id="cancelTichu"[^>]*bgabutton_gray/,
+        );
+        assert.ok(gtConfirmHtml.includes("Cancel"));
         assert.ok(gtConfirmHtml.includes("Confirm"));
-        assert.ok(gtConfirmHtml.includes("bgabutton_blue"));
 
         ui.onCancelConfirmTichu();
         assert.equal(model.getState().pendingConfirmTichu, null);
@@ -8649,21 +8686,29 @@ test("Migrated <tichu-action-bar> states & <tichu-game> value-choice placement",
       bar.performUpdate = () => {};
       bar.connectedCallback();
       try {
-        // 1. grandTichuBets: #noBet gray, #makeGTBet blue, #myMakeTichuBet green, single row on mobile
+        // 1. grandTichuBets: #makeGTBet blue in #play_button, #noBet gray in #pass_button, #myMakeTichuBet green in #tichu_button
         bar.updateResponsiveMode(390);
         const gtHtml = serializeLitTemplate(bar.render());
-        assert.ok(gtHtml.includes("preplay-bar"));
-        assert.ok(gtHtml.includes("compact-single-row"));
-        assert.match(gtHtml, /id="noBet"[^>]*bgabutton_gray/);
-        assert.match(gtHtml, /id="makeGTBet"[^>]*bgabutton_blue/);
-        assert.match(gtHtml, /id="myMakeTichuBet"[^>]*bgabutton_green/);
+        assert.ok(gtHtml.includes("compact-mobile"));
+        assert.equal(gtHtml.includes("preplay-bar"), false);
+        assert.equal(gtHtml.includes("compact-single-row"), false);
+        assert.match(gtHtml, /id="play_button"[^>]*>[\s\S]*id="makeGTBet"[^>]*bgabutton_blue/);
+        assert.match(gtHtml, /id="pass_button"[^>]*>[\s\S]*id="noBet"[^>]*bgabutton_gray/);
+        assert.match(
+          gtHtml,
+          /id="tichu_button"[^>]*>[\s\S]*id="myMakeTichuBet"[^>]*bgabutton_green/,
+        );
 
-        // 2. giveCards active: disabled states for 0, 1, 3 filled slots
+        // 2. giveCards active: #passCards_button ("Pass cards") in #play_button, #resetPassCards_button in #pass_button
         model.setGameState("giveCards", { isCurrentPlayerActive: true });
         const give0Html = serializeLitTemplate(bar.render());
-        assert.ok(give0Html.includes("give-cards-active"));
-        assert.match(give0Html, /id="resetPassCards_button"[^>]*disabled/);
-        assert.match(give0Html, /id="passCards_button"[^>]*disabled/);
+        assert.equal(give0Html.includes("give-cards-active"), false);
+        assert.match(give0Html, /id="play_button"[^>]*>[\s\S]*id="passCards_button"[^>]*disabled/);
+        assert.ok(give0Html.includes("Pass cards"));
+        assert.match(
+          give0Html,
+          /id="pass_button"[^>]*>[\s\S]*id="resetPassCards_button"[^>]*disabled/,
+        );
 
         // Click guards ignore disabled clicks
         (bar as any).onPassCards({ preventDefault() {} });
@@ -8700,17 +8745,23 @@ test("Migrated <tichu-action-bar> states & <tichu-game> value-choice placement",
         (bar as any).onPassCards({ preventDefault() {} });
         assert.equal(calls.at(-1), "passCards");
 
-        // giveCards inactive -> #unpassCards_button
+        // giveCards inactive -> #unpassCards_button in #pass_button
         model.setGameState("giveCards", { isCurrentPlayerActive: false });
         const unpassHtml = serializeLitTemplate(bar.render());
-        assert.ok(unpassHtml.includes('id="unpassCards_button"'));
+        assert.match(
+          unpassHtml,
+          /id="pass_button"[^>]*>[\s\S]*id="unpassCards_button"[^>]*bgabutton_gray/,
+        );
         assert.equal(unpassHtml.includes('id="passCards_button"'), false);
 
-        // 3. showPassedCards: #acceptCards_button when not countdown vs countdown header
+        // 3. showPassedCards: #acceptCards_button in #play_button when not countdown vs countdown header
         model.setGameState("showPassedCards", { isCurrentPlayerActive: true });
         model.setAcceptingCardsCountdown(false);
         const acceptHtml = serializeLitTemplate(bar.render());
-        assert.ok(acceptHtml.includes('id="acceptCards_button"'));
+        assert.match(
+          acceptHtml,
+          /id="play_button"[^>]*>[\s\S]*id="acceptCards_button"[^>]*bgabutton_blue/,
+        );
 
         model.setAcceptingCardsCountdown(true);
         const countdownHtml = serializeLitTemplate(bar.render());
@@ -8718,12 +8769,21 @@ test("Migrated <tichu-action-bar> states & <tichu-game> value-choice placement",
         assert.ok(countdownHtml.includes("Auto accepting ..."));
         model.setAcceptingCardsCountdown(false);
 
-        // 4. phoenixPlay: #choosePhoenix disabled until selection + #cancelPhoenix red
+        // 4. phoenixPlay: #choosePhoenix ("Choose value") in #play_button (no span-two), #cancelPhoenix gray in #pass_button, #pass_trick_button empty
         model.setGameState("phoenixPlay", { isCurrentPlayerActive: true });
         model.enterPhoenixPlay([5, 9]);
         const phDisabledHtml = serializeLitTemplate(bar.render());
-        assert.match(phDisabledHtml, /id="choosePhoenix"[^>]*disabled/);
-        assert.match(phDisabledHtml, /id="cancelPhoenix"[^>]*bgabutton_red/);
+        assert.equal(phDisabledHtml.includes("span-two"), false);
+        assert.match(
+          phDisabledHtml,
+          /id="play_button"[^>]*>[\s\S]*id="choosePhoenix"[^>]*disabled/,
+        );
+        assert.ok(phDisabledHtml.includes("Choose value"));
+        assert.match(
+          phDisabledHtml,
+          /id="pass_button"[^>]*>[\s\S]*id="cancelPhoenix"[^>]*bgabutton_gray/,
+        );
+        assert.match(phDisabledHtml, /id="pass_trick_button"><\/div>/);
         (bar as any).onChoosePhoenix({ preventDefault() {} });
         assert.notEqual(calls.at(-1), "choosePhoenix");
 
@@ -8735,6 +8795,11 @@ test("Migrated <tichu-action-bar> states & <tichu-game> value-choice placement",
         );
         (bar as any).onChoosePhoenix({ preventDefault() {} });
         assert.equal(calls.at(-1), "choosePhoenix");
+
+        // 4b. playBomb active: #myCancel gray in #pass_button
+        model.setGameState("playBomb", { isCurrentPlayerActive: true });
+        const bombHtml = serializeLitTemplate(bar.render());
+        assert.match(bombHtml, /id="pass_button"[^>]*>[\s\S]*id="myCancel"[^>]*bgabutton_gray/);
 
         // 5. chooseDragonGift with empty hand (Dragon played as last card)
         model.update({ hand: [] });
