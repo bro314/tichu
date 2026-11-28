@@ -3511,6 +3511,74 @@ function test_partner_tichu_confirmation_beyond_threshold(): void
     str_contains((string) ($confirmPartnerMobile['msg'] ?? ''), 'partner has already called Tichu'),
     'Partner warning must take precedence over generic confirm=1 message'
   );
+
+  // 9) In-flight confirmTichu race detection via seenCalls:
+  // 9a) Partner GT race: P0 commits GT(seenCalls=0), then P2 sends confirmTichu(200, seenCalls=0)
+  // -> must bounce with partner warning & callCount=1, then commit on seenCalls=1.
+  \LocalTichuScenarios::setupScenario($game, 'grand_tichu', P0);
+  callAction($game, P0, 'confirmTichu', ['bet' => '200', 'seenCalls' => '0']);
+  assertSameVal('200', (string) \PlayerManager::getPlayer(P0)['call_grand_tichu']);
+
+  // Another player declining GT (bet=0) does NOT cause a false bounce on seenCalls=1
+  callAction($game, P1, 'grandTichuBet', ['bet' => '0']);
+
+  $beforePkt = (int) \APP_DbObject::getUniqueValueFromDB('SELECT IFNULL(MAX(gamelog_packet_id), 0) FROM gamelog');
+  callAction($game, P2, 'confirmTichu', ['bet' => '200', 'seenCalls' => '0']);
+  assertSameVal('-1', (string) \PlayerManager::getPlayer(P2)['call_grand_tichu'], 'Stale confirmTichu(200, seenCalls=0) after partner GT must bounce');
+  assertTrueVal($game->gamestate->isPlayerActive(P2), 'P2 must remain multiactive after bounced confirmTichu(200)');
+  $bouncePartnerGt = $findConfirmNotif($game, $beforePkt, P2);
+  assertTrueVal($bouncePartnerGt !== null, 'P2 must receive confirmTichu notification on stale seenCalls');
+  assertSameVal(true, (bool) ($bouncePartnerGt['grand'] ?? false));
+  assertSameVal(1, (int) ($bouncePartnerGt['callCount'] ?? -1), 'callCount must report 1 active call');
+  assertTrueVal(
+    str_contains((string) ($bouncePartnerGt['msg'] ?? ''), 'partner has already called Tichu'),
+    'Bounced partner GT confirmTichu must show partner warning'
+  );
+  callAction($game, P2, 'confirmTichu', ['bet' => '200', 'seenCalls' => '1']);
+  assertSameVal('200', (string) \PlayerManager::getPlayer(P2)['call_grand_tichu'], 'confirmTichu(200, seenCalls=1) must commit');
+
+  // 9b) Opponent GT race with seenCalls=1 (when 2 calls exist) -> bounces with Another tichu bet warning & callCount=2
+  $beforePkt = (int) \APP_DbObject::getUniqueValueFromDB('SELECT IFNULL(MAX(gamelog_packet_id), 0) FROM gamelog');
+  callAction($game, P3, 'confirmTichu', ['bet' => '200', 'seenCalls' => '1']);
+  assertSameVal('-1', (string) \PlayerManager::getPlayer(P3)['call_grand_tichu'], 'Stale confirmTichu(200, seenCalls=1) after opponent GT must bounce');
+  $bounceOppGt = $findConfirmNotif($game, $beforePkt, P3);
+  assertTrueVal($bounceOppGt !== null, 'P3 must receive confirmTichu notification on stale seenCalls');
+  assertSameVal(2, (int) ($bounceOppGt['callCount'] ?? -1));
+  assertTrueVal(
+    str_contains((string) ($bounceOppGt['msg'] ?? ''), 'Another tichu bet has just been made'),
+    'Opponent bounce must show another-bet confirmation message'
+  );
+  // Legacy call omitting seenCalls still commits immediately (4-way skew compatibility)
+  callAction($game, P3, 'confirmTichu', ['bet' => '200']);
+  assertSameVal('200', (string) \PlayerManager::getPlayer(P3)['call_grand_tichu'], 'Legacy confirmTichu(200) without seenCalls must commit');
+
+  // 9c) Regular Tichu race via confirmTichu(100, seenCalls=0) after partner/opponent calls (even >60s old)
+  \LocalTichuScenarios::setupScenario($game, 'mahjong_wish', P0);
+  callAction($game, P0, 'confirmTichu', ['bet' => '100', 'seenCalls' => '0']);
+  \APP_DbObject::DbQuery("UPDATE actionlog SET log_arg = '$oldTs' WHERE log_action = 'tichuCall'");
+  $beforePkt = (int) \APP_DbObject::getUniqueValueFromDB('SELECT IFNULL(MAX(gamelog_packet_id), 0) FROM gamelog');
+  callAction($game, P2, 'confirmTichu', ['bet' => '100', 'seenCalls' => '0']);
+  assertSameVal('-1', (string) \PlayerManager::getPlayer(P2)['call_tichu'], 'Stale confirmTichu(100, seenCalls=0) after partner Tichu must bounce');
+  $bouncePartnerT = $findConfirmNotif($game, $beforePkt, P2);
+  assertTrueVal($bouncePartnerT !== null);
+  assertSameVal(false, (bool) ($bouncePartnerT['grand'] ?? true));
+  assertSameVal(1, (int) ($bouncePartnerT['callCount'] ?? -1));
+  assertTrueVal(
+    str_contains((string) ($bouncePartnerT['msg'] ?? ''), 'partner has already called Tichu'),
+    'Bounced partner regular Tichu must show partner warning'
+  );
+  callAction($game, P2, 'confirmTichu', ['bet' => '100', 'seenCalls' => '1']);
+  assertSameVal('100', (string) \PlayerManager::getPlayer(P2)['call_tichu']);
+
+  // Opponent regular Tichu with stale seenCalls=1 bounces, then commits on seenCalls=2 even if unwinnable
+  $beforePkt = (int) \APP_DbObject::getUniqueValueFromDB('SELECT IFNULL(MAX(gamelog_packet_id), 0) FROM gamelog');
+  callAction($game, P1, 'confirmTichu', ['bet' => '100', 'seenCalls' => '1']);
+  assertSameVal('-1', (string) \PlayerManager::getPlayer(P1)['call_tichu'], 'Stale confirmTichu(100, seenCalls=1) after opponent Tichu must bounce');
+  $bounceOppT = $findConfirmNotif($game, $beforePkt, P1);
+  assertTrueVal($bounceOppT !== null);
+  assertSameVal(2, (int) ($bounceOppT['callCount'] ?? -1));
+  callAction($game, P1, 'confirmTichu', ['bet' => '100', 'seenCalls' => '2']);
+  assertSameVal('100', (string) \PlayerManager::getPlayer(P1)['call_tichu']);
 }
 
 // ============================================================================

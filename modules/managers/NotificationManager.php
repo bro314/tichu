@@ -226,11 +226,13 @@ class NotificationManager
   public static function confirmTichu(
     int|string $player_id,
     bool $grand,
-    ?string $msg = null
+    ?string $msg = null,
+    ?int $callCount = null
   ): void {
     self::notifyPlayerWithVersion((int) $player_id, "confirmTichu", "", [
       "grand" => $grand,
       "msg" => $msg ?? clienttranslate("Another tichu bet has just been made. Are you sure?"),
+      "callCount" => $callCount ?? PlayerManager::countActiveBetsForUpdate(),
     ]);
   }
 

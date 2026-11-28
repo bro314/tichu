@@ -42,6 +42,7 @@ export class Tichu {
   private pendingConfirmTichu: {
     grand: boolean;
     msg: string;
+    seenCalls: number;
   } | null = null;
   private pendingConfirmConcede = false;
   debugBreadcrumbs: Array<{
@@ -766,7 +767,12 @@ export class Tichu {
     }
     if (this.pendingConfirmTichu !== null && notif?.args) {
       const nextName = notif.args.name;
-      if (nextName === "newRound" || nextName === "endRound" || nextName === "gameEnd") {
+      if (
+        nextName === "newRound" ||
+        nextName === "endRound" ||
+        nextName === "gameEnd" ||
+        (this.pendingConfirmTichu.grand && nextName !== "grandTichuBets")
+      ) {
         this.pendingConfirmTichu = null;
         window.gameModel?.setPendingConfirmTichu(null);
       }
@@ -1156,7 +1162,12 @@ export class Tichu {
     if (stateName !== "confirmTrick") {
       this.collectSent = false;
     }
-    if (stateName === "newRound" || stateName === "endRound" || stateName === "gameEnd") {
+    if (
+      stateName === "newRound" ||
+      stateName === "endRound" ||
+      stateName === "gameEnd" ||
+      (this.pendingConfirmTichu?.grand && stateName !== "grandTichuBets")
+    ) {
       this.pendingConfirmTichu = null;
       window.gameModel?.setPendingConfirmTichu(null);
     }
@@ -1413,6 +1424,17 @@ export class Tichu {
     this.takeAction("acceptCards", {});
   }
 
+  private countCurrentRoundCalls(): number {
+    const players = window.gameModel?.getState().players;
+    if (players && Object.keys(players).length > 0) {
+      return Object.values(players).filter((p) => p.callTichu === 100 || p.callGrandTichu === 200)
+        .length;
+    }
+    return Object.values(this.gamedatas?.players ?? {}).filter(
+      (p) => Number(p.call_tichu) === 100 || Number(p.call_grand_tichu) === 200,
+    ).length;
+  }
+
   private openConfirmTichu(grand: boolean): void {
     const state = window.gameModel?.getState();
     const currentId = state?.currentPlayerId || String(this.player_id ?? "");
@@ -1426,15 +1448,18 @@ export class Tichu {
         )
       : false;
     const hasFirstOut = Boolean(state?.firstOutPlayerId || this.gamedatas?.firstoutplayer);
-    const msg = partnerCalled
-      ? _("Your partner has already called Tichu. Only one player can finish first — are you sure?")
-      : hasFirstOut
-        ? _("You can't win this tichu bet anymore. Are you sure?")
+    const msg = hasFirstOut
+      ? _("You can't win this tichu bet anymore. Are you sure?")
+      : partnerCalled
+        ? _(
+            "Your partner has already called Tichu. Only one player can finish first — are you sure?",
+          )
         : grand
           ? _("Are you sure you want to call Grand Tichu?")
           : _("Are you sure you want to call Tichu?");
-    this.pendingConfirmTichu = { grand, msg };
-    window.gameModel?.setPendingConfirmTichu(this.pendingConfirmTichu);
+    const seenCalls = this.countCurrentRoundCalls();
+    this.pendingConfirmTichu = { grand, msg, seenCalls };
+    window.gameModel?.setPendingConfirmTichu({ grand, msg });
   }
 
   onGrandTichuBet(bet: Bet.NO_BET | Bet.GRAND_TICHU) {
@@ -1469,10 +1494,13 @@ export class Tichu {
       evt.stopPropagation?.();
     }
     if (this.isReadOnly() || !this.pendingConfirmTichu) return;
-    const grand = Boolean(this.pendingConfirmTichu.grand);
+    const { grand, seenCalls } = this.pendingConfirmTichu;
     this.pendingConfirmTichu = null;
     window.gameModel?.setPendingConfirmTichu(null);
-    this.takeAction("confirmTichu", { bet: grand ? Bet.GRAND_TICHU : Bet.TICHU });
+    this.takeAction("confirmTichu", {
+      bet: grand ? Bet.GRAND_TICHU : Bet.TICHU,
+      seenCalls,
+    });
   }
 
   onCancelConfirmTichu(evt?: Event) {
@@ -2037,7 +2065,7 @@ export class Tichu {
     } else {
       this.notifqueue?.setSynchronousDuration?.(1);
     }
-    if (playerId === Number(this.player_id)) {
+    if (playerId === Number(this.player_id) || bet === Bet.GRAND_TICHU) {
       this.pendingConfirmTichu = null;
       window.gameModel?.setPendingConfirmTichu(null);
     }
@@ -2070,7 +2098,7 @@ export class Tichu {
     } else {
       this.notifqueue?.setSynchronousDuration?.(1);
     }
-    if (playerId === Number(this.player_id)) {
+    if (playerId === Number(this.player_id) || bet === Bet.TICHU) {
       this.pendingConfirmTichu = null;
       window.gameModel?.setPendingConfirmTichu(null);
     }
@@ -2079,11 +2107,20 @@ export class Tichu {
 
   notif_confirmTichu(notif: TypedNotif<"confirmTichu">) {
     this.traceNotif("confirmTichu", notif);
+    const grand = Boolean(notif.args.grand);
+    const msg = notif.args.msg;
+    const localCalls = this.countCurrentRoundCalls();
+    const serverCalls = Number(notif.args.callCount);
+    const seenCalls =
+      Number.isFinite(serverCalls) && serverCalls >= 0
+        ? Math.max(localCalls, Math.trunc(serverCalls))
+        : localCalls;
     this.pendingConfirmTichu = {
-      grand: Boolean(notif.args.grand),
-      msg: notif.args.msg,
+      grand,
+      msg,
+      seenCalls,
     };
-    window.gameModel?.setPendingConfirmTichu(this.pendingConfirmTichu);
+    window.gameModel?.setPendingConfirmTichu({ grand, msg });
   }
 
   notif_mahjongWishGranted(notif: TypedNotif<"mahjongWishGranted">) {
@@ -2112,6 +2149,10 @@ export class Tichu {
     const firstOutId = Number(notif.args.firstout_id);
     if (playerId === firstOutId && this.gamedatas) {
       this.gamedatas.firstoutplayer = playerId;
+    }
+    if (playerId === firstOutId && this.pendingConfirmTichu !== null) {
+      this.pendingConfirmTichu = null;
+      window.gameModel?.setPendingConfirmTichu(null);
     }
     this.disablePlayerPanel(playerId);
     window.gameModel?.applyPlayerGoOut(playerId, firstOutId);

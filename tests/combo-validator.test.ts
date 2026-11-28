@@ -7960,6 +7960,8 @@ test("Mobile-only Tichu confirmation triggers standard backend confirmTichu flow
       };
       ui.updatePageTitle = () => {};
       ui.onUpdateActionButtons = () => {};
+      ui.disablePlayerPanel = () => {};
+      ui.playLaserSound = () => {};
 
       // 1. Always-on UI-only Tichu confirmation on desktop & mobile (zero AJAX until Confirm)
       ui.onTichuBet();
@@ -7974,8 +7976,9 @@ test("Mobile-only Tichu confirmation triggers standard backend confirmTichu flow
       ui.onTichuBet();
       assert.equal(taken.length, 0);
 
-      // Partner already called -> shows partner warning message
+      // Partner called -> cancels any open confirmation, and re-opening shows partner warning message
       model.applyTichuBet("3", 100);
+      assert.equal(model.getState().pendingConfirmTichu, null);
       ui.onCancelConfirmTichu();
       assert.equal(model.getState().pendingConfirmTichu, null);
       ui.onTichuBet();
@@ -8017,14 +8020,17 @@ test("Mobile-only Tichu confirmation triggers standard backend confirmTichu flow
         assert.equal(taken.length, 0);
         assert.equal(model.getState().pendingConfirmTichu, null);
 
-        // Re-open prompt, then confirm -> sends confirmTichu(100) and clears pendingConfirmTichu
+        // Re-open prompt, then confirm -> sends confirmTichu(100, seenCalls: 0) and clears pendingConfirmTichu
         ui.onTichuBet();
         assert.equal(taken.length, 0);
         ui.onConfirmTichu();
-        assert.deepEqual(taken.at(-1), { action: "confirmTichu", args: { bet: Bet.TICHU } });
+        assert.deepEqual(taken.at(-1), {
+          action: "confirmTichu",
+          args: { bet: Bet.TICHU, seenCalls: 0 },
+        });
         assert.equal(model.getState().pendingConfirmTichu, null);
 
-        // 3. Grand Tichu also uses UI-only confirmation; canceling does NOT submit No bet; confirming sends confirmTichu(200)
+        // 3. Grand Tichu also uses UI-only confirmation; canceling does NOT submit No bet; confirming sends confirmTichu(200, seenCalls: 0)
         model.setGameState("grandTichuBets", { isCurrentPlayerActive: true });
         ui.onGrandTichuBet(Bet.GRAND_TICHU);
         assert.equal(taken.length, 1);
@@ -8047,9 +8053,91 @@ test("Mobile-only Tichu confirmation triggers standard backend confirmTichu flow
         ui.onConfirmTichu();
         assert.deepEqual(taken.at(-1), {
           action: "confirmTichu",
-          args: { bet: Bet.GRAND_TICHU },
+          args: { bet: Bet.GRAND_TICHU, seenCalls: 0 },
         });
         assert.equal(model.getState().pendingConfirmTichu, null);
+
+        // 4. Incoming GT/Tichu call cancels open confirmation mode so player must re-confirm
+        ui.onGrandTichuBet(Bet.GRAND_TICHU);
+        assert.deepEqual(model.getState().pendingConfirmTichu, {
+          grand: true,
+          msg: "Are you sure you want to call Grand Tichu?",
+        });
+        // "No bet" (0) from another player does NOT cancel confirmation
+        ui.notif_grandTichuBet({ args: { player_id: 2, player_name: "Bob", bet: Bet.NO_BET } });
+        assert.ok(model.getState().pendingConfirmTichu !== null);
+        // Partner calling Grand Tichu (200) DOES cancel confirmation
+        ui.notif_grandTichuBet({
+          args: { player_id: 3, player_name: "Carol", bet: Bet.GRAND_TICHU },
+        });
+        assert.equal(model.getState().pendingConfirmTichu, null);
+        // Re-opening GT shows partner warning and records seenCalls = 1
+        ui.onGrandTichuBet(Bet.GRAND_TICHU);
+        assert.deepEqual(model.getState().pendingConfirmTichu, {
+          grand: true,
+          msg: "Your partner has already called Tichu. Only one player can finish first — are you sure?",
+        });
+        ui.onConfirmTichu();
+        assert.deepEqual(taken.at(-1), {
+          action: "confirmTichu",
+          args: { bet: Bet.GRAND_TICHU, seenCalls: 1 },
+        });
+
+        // Opponent calling regular Tichu (100) also cancels an open confirmation; NO_BET (0) does not
+        ui.onTichuBet();
+        assert.ok(model.getState().pendingConfirmTichu !== null);
+        ui.notif_tichuBet({ args: { player_id: 4, player_name: "Dave", bet: Bet.NO_BET } });
+        assert.ok(model.getState().pendingConfirmTichu !== null);
+        ui.notif_tichuBet({ args: { player_id: 2, player_name: "Bob", bet: Bet.TICHU } });
+        assert.equal(model.getState().pendingConfirmTichu, null);
+
+        // Server-bounced confirmTichu notif with callCount re-enters confirmation and passes updated seenCalls
+        ui.notif_confirmTichu({
+          args: {
+            grand: true,
+            msg: "Another tichu bet has just been made. Are you sure?",
+            callCount: 2,
+          },
+        });
+        assert.deepEqual(model.getState().pendingConfirmTichu, {
+          grand: true,
+          msg: "Another tichu bet has just been made. Are you sure?",
+        });
+        ui.onConfirmTichu();
+        assert.deepEqual(taken.at(-1), {
+          action: "confirmTichu",
+          args: { bet: Bet.GRAND_TICHU, seenCalls: 2 },
+        });
+
+        // Omitting callCount (rollback skew) falls back to local call count (2 calls: Carol GT + Bob Tichu)
+        ui.notif_confirmTichu({
+          args: {
+            grand: false,
+            msg: "Another tichu bet has just been made. Are you sure?",
+          },
+        });
+        ui.onConfirmTichu();
+        assert.deepEqual(taken.at(-1), {
+          action: "confirmTichu",
+          args: { bet: Bet.TICHU, seenCalls: 2 },
+        });
+
+        // Leaving grandTichuBets clears a pending GT confirmation
+        ui.onGrandTichuBet(Bet.GRAND_TICHU);
+        assert.ok(model.getState().pendingConfirmTichu !== null);
+        model.setGameState("giveCards", { isCurrentPlayerActive: true });
+        assert.equal(model.getState().pendingConfirmTichu, null);
+        ui.onCancelConfirmTichu();
+
+        // First player going out clears pending Tichu confirmation
+        ui.onTichuBet();
+        assert.ok(model.getState().pendingConfirmTichu !== null);
+        ui.notif_playerGoOut({ args: { player_id: 2, player_name: "Bob", firstout_id: 2 } });
+        assert.equal(model.getState().pendingConfirmTichu, null);
+
+        // Reset calls before testing No bet
+        model.applyGrandTichuBet("3", -1);
+        model.applyTichuBet("2", -1);
 
         // "No bet" sends grandTichuBet(0) immediately without confirmation
         ui.onGrandTichuBet(Bet.NO_BET);

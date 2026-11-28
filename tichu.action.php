@@ -62,7 +62,9 @@ class action_tichu extends APP_GameAction
   {
     $this->setAjaxMode();
     $bet = $this->getArg("bet", AT_enum, true, false, ["0", "100", "200"]);
-    $this->game->confirmTichu($bet);
+    $rawSeenCalls = $this->getArg("seenCalls", AT_posint, false, null);
+    $seenCalls = $rawSeenCalls !== null ? (int) $rawSeenCalls : null;
+    $this->game->confirmTichu($bet, $seenCalls);
     $this->ajaxResponse();
   }
 

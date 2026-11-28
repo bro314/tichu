@@ -599,19 +599,7 @@ export class TichuActionBar extends LitElement {
       const isConfirmPrePlay = !isCountdown && isPrePlayState;
       const isConfirmGiveCardsActive =
         isConfirmPrePlay && this.stateName === "giveCards" && this.isCurrentPlayerActive;
-      const partnerCalled = this.currentPlayer
-        ? Object.values(this.players).some(
-            (p) =>
-              p.id !== this.currentPlayer?.id &&
-              p.team === this.currentPlayer?.team &&
-              (p.callTichu === 100 || p.callGrandTichu === 200),
-          )
-        : false;
-      const confirmMsg = partnerCalled
-        ? _(
-            "Your partner has already called Tichu. Only one player can finish first — are you sure?",
-          )
-        : this.pendingConfirmTichu.msg;
+      const confirmMsg = this.pendingConfirmTichu.msg;
 
       if (grand) {
         return html`

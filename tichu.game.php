@@ -1371,7 +1371,8 @@ class Tichu extends Table
   function grandTichuBet(
     int|string $bet,
     bool $confirmed = false,
-    int|string|null $player_id = null
+    int|string|null $player_id = null,
+    ?int $seenCalls = null
   ): void {
     if ($player_id === null) {
       $player_id = (int) $this->getCurrentPlayerId();
@@ -1398,13 +1399,25 @@ class Tichu extends Table
     $currentRound = (int) (LogManager::getCurrentRoundAndTrick()["round"] ?? 0);
     $now = time();
     if ($bet == 200) {
+      $currentCalls = PlayerManager::countActiveBetsForUpdate();
+      if ($confirmed && $seenCalls !== null && $currentCalls > $seenCalls) {
+        $msg = $this->hasPartnerBetInCurrentRound((int) $player_id)
+          ? clienttranslate(
+              "Your partner has already called Tichu. Only one player can finish first — are you sure?"
+            )
+          : null;
+        NotificationManager::confirmTichu($player_id, true, $msg, $currentCalls);
+        $this->syncStaleReturnState();
+        return;
+      }
       if (!$confirmed && $this->hasPartnerBetInCurrentRound((int) $player_id)) {
         NotificationManager::confirmTichu(
           $player_id,
           true,
           clienttranslate(
             "Your partner has already called Tichu. Only one player can finish first — are you sure?"
-          )
+          ),
+          $currentCalls
         );
         $this->syncStaleReturnState();
         return;
@@ -1415,7 +1428,7 @@ class Tichu extends Table
         (int) ($lastTichuCall["round"] ?? -1) === $currentRound &&
         $now - intval($lastTichuCall["arg"]) < TICHU_CONFIRMATION_TRESHOLD
       ) {
-        NotificationManager::confirmTichu($player_id, true);
+        NotificationManager::confirmTichu($player_id, true, null, $currentCalls);
         $this->syncStaleReturnState();
         return;
       }
@@ -1433,8 +1446,12 @@ class Tichu extends Table
     $this->setPlayerNonMultiactiveSafe((int) $player_id, "dealLastCards", true);
   }
 
-  function tichuBet(bool $confirmed = false, int|string|null $player_id = null, bool $requireConfirm = false): void
-  {
+  function tichuBet(
+    bool $confirmed = false,
+    int|string|null $player_id = null,
+    bool $requireConfirm = false,
+    ?int $seenCalls = null
+  ): void {
     // A Tichu call only depends on the caller's own row and cards, which are read with the lock
     // held below, so it is accepted even if other players acted concurrently (stale snapshot).
     $this->acquireGameLock();
@@ -1488,11 +1505,26 @@ class Tichu extends Table
     $firstOutPlayer = (int) $this->getUniqueValueFromDB(
       "SELECT global_value FROM global WHERE global_id = 21 FOR UPDATE"
     );
+    $currentCalls = PlayerManager::countActiveBetsForUpdate();
+    if ($confirmed && $seenCalls !== null && $currentCalls > $seenCalls) {
+      $msg = null;
+      if ($firstOutPlayer != 0) {
+        $msg = clienttranslate("You can't win this tichu bet anymore. Are you sure?");
+      } elseif ($this->hasPartnerBetInCurrentRound($player_id)) {
+        $msg = clienttranslate(
+          "Your partner has already called Tichu. Only one player can finish first — are you sure?"
+        );
+      }
+      NotificationManager::confirmTichu($player_id, false, $msg, $currentCalls);
+      $this->syncStaleReturnState();
+      return;
+    }
     if (!$confirmed && $firstOutPlayer != 0) {
       NotificationManager::confirmTichu(
         $player_id,
         false,
-        clienttranslate("You can't win this tichu bet anymore. Are you sure?")
+        clienttranslate("You can't win this tichu bet anymore. Are you sure?"),
+        $currentCalls
       );
       $this->syncStaleReturnState();
       return;
@@ -1503,7 +1535,8 @@ class Tichu extends Table
         false,
         clienttranslate(
           "Your partner has already called Tichu. Only one player can finish first — are you sure?"
-        )
+        ),
+        $currentCalls
       );
       $this->syncStaleReturnState();
       return;
@@ -1517,7 +1550,7 @@ class Tichu extends Table
       (int) ($lastTichuCall["round"] ?? -1) === $currentRound &&
       $now - intval($lastTichuCall["arg"]) < TICHU_CONFIRMATION_TRESHOLD
     ) {
-      NotificationManager::confirmTichu($player_id, false);
+      NotificationManager::confirmTichu($player_id, false, null, $currentCalls);
       $this->syncStaleReturnState();
       return;
     }
@@ -1525,7 +1558,8 @@ class Tichu extends Table
       NotificationManager::confirmTichu(
         $player_id,
         false,
-        clienttranslate("Are you sure you want to call Tichu?")
+        clienttranslate("Are you sure you want to call Tichu?"),
+        $currentCalls
       );
       $this->syncStaleReturnState();
       return;
@@ -1584,7 +1618,7 @@ class Tichu extends Table
     }
   }
 
-  function confirmTichu(int|string $bet): void
+  function confirmTichu(int|string $bet, ?int $seenCalls = null): void
   {
     $bet = (int) $bet;
     if (!in_array($bet, [0, 100, 200], true)) {
@@ -1594,9 +1628,9 @@ class Tichu extends Table
       return;
     }
     if ($bet == 200) {
-      $this->grandTichuBet(200, true);
+      $this->grandTichuBet(200, true, null, $seenCalls);
     } else {
-      $this->tichuBet(true);
+      $this->tichuBet(true, null, false, $seenCalls);
     }
   }
 

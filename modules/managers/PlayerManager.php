@@ -184,6 +184,13 @@ class PlayerManager
     );
   }
 
+  public static function countActiveBetsForUpdate(): int
+  {
+    return (int) Table::getUniqueValueFromDB(
+      "SELECT COUNT(*) FROM player WHERE player_call_tichu = 100 OR player_call_grand_tichu = 200 FOR UPDATE"
+    );
+  }
+
   /**
    * @return array<int, array<string, mixed>>
    */

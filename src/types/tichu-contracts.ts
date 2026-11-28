@@ -109,7 +109,7 @@ export interface TichuNotificationMap {
     trick_value: number;
   };
   autopass: { codeVersion?: string; autopass: string | number };
-  confirmTichu: { codeVersion?: string; grand: boolean; msg: string };
+  confirmTichu: { codeVersion?: string; grand: boolean; msg: string; callCount?: number };
   acceptCards: {
     codeVersion?: string;
     i18n?: string[];
@@ -154,7 +154,7 @@ export interface TichuNotificationMap {
 export interface TichuActionMap {
   grandTichuBet: { bet: "0" | "200" | 0 | 200 };
   tichuBet: { bet: "100" | 100; confirm?: boolean | 0 | 1 };
-  confirmTichu: { bet: "0" | "100" | "200" | 0 | 100 | 200 };
+  confirmTichu: { bet: "0" | "100" | "200" | 0 | 100 | 200; seenCalls?: number };
   makeAWish: { wish: number | string };
   choosePhoenix: { phoenixValue?: number | string };
   playCombo: { cards: string };

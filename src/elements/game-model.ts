@@ -1169,7 +1169,10 @@ export class GameModel {
         stateName === "confirmTrick" ? prev.collectingTrickCountdown : false,
       dragonGiftEnemies: stateName === "chooseDragonGift" ? prev.dragonGiftEnemies : null,
       pendingConfirmTichu:
-        stateName === "newRound" || stateName === "endRound" || stateName === "gameEnd"
+        stateName === "newRound" ||
+        stateName === "endRound" ||
+        stateName === "gameEnd" ||
+        (prev.pendingConfirmTichu?.grand && stateName !== "grandTichuBets")
           ? null
           : prev.pendingConfirmTichu,
     });
@@ -1957,7 +1960,9 @@ export class GameModel {
     };
     this.update({
       players: { ...prev.players, [pid]: updatedPlayer },
-      ...(pid === prev.currentPlayerId ? { pendingConfirmTichu: null } : {}),
+      ...(pid === prev.currentPlayerId || normalizedBet === 200
+        ? { pendingConfirmTichu: null }
+        : {}),
     });
   }
 
@@ -1975,7 +1980,9 @@ export class GameModel {
     };
     this.update({
       players: { ...prev.players, [pid]: updatedPlayer },
-      ...(pid === prev.currentPlayerId ? { pendingConfirmTichu: null } : {}),
+      ...(pid === prev.currentPlayerId || normalizedBet === 100
+        ? { pendingConfirmTichu: null }
+        : {}),
     });
   }
 
@@ -2066,6 +2073,7 @@ export class GameModel {
     this.update({
       players,
       firstOutPlayerId: pid === fid ? pid : prev.firstOutPlayerId,
+      ...(pid === fid ? { pendingConfirmTichu: null } : {}),
     });
   }
 
