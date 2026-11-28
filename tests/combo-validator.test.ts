@@ -7362,6 +7362,19 @@ test("Square Table default, Tichu::rescale() compact/floor, and TichuLastPlayed 
         .join("\n");
       assert.ok(lpCss.includes("#card-last-played-area.squareTable.compact"));
       assert.ok(lpCss.includes(".lp-avatar-wrap"));
+      assert.ok(lpCss.includes(".compact .compact-bet-bg.icon"));
+      assert.ok(lpCss.includes("--icon-size: 56px"));
+      assert.ok(lpCss.includes("--icon-size: 48px"));
+      assert.ok(lpCss.includes("--stock-justify: flex-end"));
+      assert.ok(
+        lpCss.includes(
+          ".last-played-container.has-tichu:not(.active):not(.bomb):not(.winning-linger)",
+        ) &&
+          lpCss.includes(
+            ".last-played-container.has-grand-tichu:not(.active):not(.bomb):not(.winning-linger)",
+          ),
+      );
+      assert.equal(lpCss.includes("background-image: linear-gradient"), false);
 
       g.window.gameModel = model;
       const lp = new TichuLastPlayed();
@@ -7439,6 +7452,18 @@ test("Square Table default, Tichu::rescale() compact/floor, and TichuLastPlayed 
           compactHtml.includes("id=grandtichucolor_1"),
       );
       assert.ok(
+        compactHtml.includes("compact-bet-bg grandtichucolor 1") &&
+          compactHtml.includes("compact-bet-bg tichucolor 4"),
+      );
+      assert.ok(compactHtml.includes("has-grand-tichu") && compactHtml.includes("has-tichu"));
+      assert.equal(compactHtml.includes("compact-bet-corner"), false);
+      assert.equal((compactHtml.match(/id="?grandtichucolor_1"?/g) || []).length, 1);
+      assert.equal((compactHtml.match(/id="?tichucolor_4"?/g) || []).length, 1);
+      assert.ok(
+        compactHtml.includes("grandtichublack 3") &&
+          !compactHtml.includes("compact-bet-bg grandtichublack 3"),
+      );
+      assert.ok(
         compactHtml.includes('id="firstoutcolor_2"') || compactHtml.includes("id=firstoutcolor_2"),
       );
       assert.equal(
@@ -7447,6 +7472,32 @@ test("Square Table default, Tichu::rescale() compact/floor, and TichuLastPlayed 
         false,
       );
       assert.ok(compactHtml.includes("background-position: -324px -0px"));
+
+      // Option 1A: 4+ card combo adds corner fallback badge without duplicating canonical id
+      (lp as any).lastCombos = {
+        "1": {
+          passed: false,
+          cards: [
+            { id: "10", type: "1", type_arg: "5" },
+            { id: "11", type: "2", type_arg: "5" },
+            { id: "12", type: "3", type_arg: "5" },
+            { id: "13", type: "1", type_arg: "9" },
+            { id: "14", type: "2", type_arg: "9" },
+          ],
+        },
+      };
+      const overlapHtml = serializeLitTemplate(lp.render());
+      assert.ok(overlapHtml.includes("grandtichucolor compact-bet-corner 1"));
+      assert.ok(overlapHtml.includes("compact-bet-bg grandtichucolor 1"));
+      assert.equal((overlapHtml.match(/id="?grandtichucolor_1"?/g) || []).length, 1);
+
+      // Desktop layout never renders compact bet background or compact corner badge
+      (lp as any).compactLayout = false;
+      const desktopHtml = serializeLitTemplate(lp.render());
+      assert.equal(desktopHtml.includes("compact-bet-bg"), false);
+      assert.equal(desktopHtml.includes("compact-bet-corner"), false);
+      (lp as any).compactLayout = true;
+      (lp as any).lastCombos = {};
 
       const mockLastComboEl = {
         getBoundingClientRect: () => ({ left: 10, top: 20, width: 100, height: 90 }),

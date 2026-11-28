@@ -158,6 +158,12 @@ export class TichuLastPlayed extends LitElement {
             box-shadow var(--tichu-winning-linger-ms, 100ms) ease,
             border-color var(--tichu-winning-linger-ms, 100ms) ease;
         }
+        .last-played-container.has-tichu:not(.active):not(.bomb):not(.winning-linger) {
+          border-color: rgba(22, 163, 74, 0.55);
+        }
+        .last-played-container.has-grand-tichu:not(.active):not(.bomb):not(.winning-linger) {
+          border-color: rgba(14, 165, 233, 0.6);
+        }
         @media (prefers-reduced-motion: reduce) {
           .last-played-container.winning-linger {
             transition: none;
@@ -390,10 +396,16 @@ export class TichuLastPlayed extends LitElement {
           display: inline-block;
         }
         .compact .last-played-combo {
+          position: relative;
           width: 100%;
           min-width: 0;
           min-height: 112.5px;
           justify-content: center;
+        }
+        .compact .last-played-combo > tichu-stock,
+        .compact .last-played-combo > .pass {
+          position: relative;
+          z-index: 1;
         }
         .compact .last-played-combo > tichu-stock {
           --stock-justify: center;
@@ -409,6 +421,38 @@ export class TichuLastPlayed extends LitElement {
         }
         .compact.narrow-cards .last-played-combo {
           min-height: 90px;
+        }
+        .compact .compact-bet-bg.icon {
+          position: absolute;
+          left: 4px;
+          top: 50%;
+          transform: translateY(-50%);
+          z-index: 0;
+          pointer-events: none;
+          display: block;
+          opacity: 0.92;
+          --icon-size: 56px;
+        }
+        .compact.narrow-cards .compact-bet-bg.icon {
+          --icon-size: 48px;
+        }
+        /* Option 2: Right-align cards on narrow active-call seats (< 560px) */
+        .compact.narrow-cards .last-played-container.has-tichu .last-played-combo > tichu-stock,
+        .compact.narrow-cards
+          .last-played-container.has-grand-tichu
+          .last-played-combo
+          > tichu-stock,
+        .compact.narrow-cards
+          .last-played-container.has-tichu
+          .last-played-combo
+          .pass
+          > tichu-stock,
+        .compact.narrow-cards
+          .last-played-container.has-grand-tichu
+          .last-played-combo
+          .pass
+          > tichu-stock {
+          --stock-justify: flex-end;
         }
       `,
     ];
@@ -649,6 +693,7 @@ export class TichuLastPlayed extends LitElement {
     const showTichuColor = player.callTichu === 100;
     const showTichuBlack = player.callTichu === -1 && !showGrandTichuColor;
     const isFirstOut = Boolean(id) && this.firstOutPlayerId === id;
+    const hasCompactOverlapCombo = !combo.passed && combo.cards.length >= 4;
     const stockScale = this.narrowCards ? 0.6 : 0.75;
 
     const avatarUrl = player.avatarUrl ?? "";
@@ -671,6 +716,8 @@ export class TichuLastPlayed extends LitElement {
           active: isActive,
           bomb: isBombActive,
           "winning-linger": this.winningHighlightPlayerId === id,
+          "has-tichu": showTichuColor,
+          "has-grand-tichu": showGrandTichuColor,
         })}
         id="playertable_${id}"
         data-player-id=${id}
@@ -726,10 +773,9 @@ export class TichuLastPlayed extends LitElement {
                   </div>
                   <div class="last-played-badges">
                     ${
-                      showGrandTichuColor
+                      showGrandTichuColor && hasCompactOverlapCombo
                         ? html`<div
-                            id="grandtichucolor_${id}"
-                            class="icon grandtichucolor ${id}"
+                            class="icon grandtichucolor compact-bet-corner ${id}"
                             data-tooltip=${_("Grand Tichu bet")}
                             data-tooltip-touch="tap"
                           ></div>`
@@ -743,10 +789,9 @@ export class TichuLastPlayed extends LitElement {
                           : ""
                     }
                     ${
-                      showTichuColor
+                      showTichuColor && hasCompactOverlapCombo
                         ? html`<div
-                            id="tichucolor_${id}"
-                            class="icon tichucolor ${id}"
+                            class="icon tichucolor compact-bet-corner ${id}"
                             data-tooltip=${_("Tichu bet")}
                             data-tooltip-touch="tap"
                           ></div>`
@@ -815,6 +860,21 @@ export class TichuLastPlayed extends LitElement {
               `
         }
         <div id="lastcombo_${id}" class="lastcombo last-played-combo">
+          ${
+            this.compactLayout && showGrandTichuColor
+              ? html`<div
+                  id="grandtichucolor_${id}"
+                  class="icon compact-bet-bg grandtichucolor ${id}"
+                  aria-label=${_("Grand Tichu bet")}
+                ></div>`
+              : this.compactLayout && showTichuColor
+                ? html`<div
+                    id="tichucolor_${id}"
+                    class="icon compact-bet-bg tichucolor ${id}"
+                    aria-label=${_("Tichu bet")}
+                  ></div>`
+                : ""
+          }
           ${
             combo.passed
               ? html`<span class="pass"
