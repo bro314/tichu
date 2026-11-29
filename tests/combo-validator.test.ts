@@ -7365,11 +7365,17 @@ test("Square Table default, Tichu::rescale() compact/floor, and TichuLastPlayed 
         .map((s: any) => s?.cssText ?? String(s ?? ""))
         .join("\n");
       assert.ok(lpCss.includes("#card-last-played-area.squareTable.compact"));
+      assert.ok(lpCss.includes("grid-template-columns: 2fr 1fr"));
       assert.ok(lpCss.includes(".lp-avatar-wrap"));
       assert.ok(lpCss.includes(".compact .compact-bet-bg.icon"));
+      assert.ok(lpCss.includes("left: -3px"));
       assert.ok(lpCss.includes("--icon-size: 56px"));
       assert.ok(lpCss.includes("--icon-size: 48px"));
-      assert.ok(lpCss.includes("--stock-justify: flex-end"));
+      assert.ok(lpCss.includes("--icon-size: 44px"));
+      assert.equal(lpCss.includes("--stock-justify: flex-end"), false);
+      assert.ok(lpCss.includes(".compact:not(.squareTable) .last-played-container"));
+      assert.ok(lpCss.includes("flex-direction: row"));
+      assert.ok(lpCss.includes(".compact.narrow-cards:not(.squareTable) .last-played-player"));
       assert.ok(
         lpCss.includes(
           ".last-played-container.has-tichu:not(.active):not(.bomb):not(.winning-linger)",
@@ -7500,6 +7506,49 @@ test("Square Table default, Tichu::rescale() compact/floor, and TichuLastPlayed 
       const desktopHtml = serializeLitTemplate(lp.render());
       assert.equal(desktopHtml.includes("compact-bet-bg"), false);
       assert.equal(desktopHtml.includes("compact-bet-corner"), false);
+
+      // Compact List layout (< 720px, squareTable = false): horizontal row with desktop-style left info & cards on right
+      (lp as any).compactLayout = true;
+      (lp as any).narrowCards = true;
+      (lp as any).squareTable = false;
+      (lp as any).lastCombos = {
+        "1": {
+          passed: false,
+          cards: [
+            { id: "10", type: "1", type_arg: "5" },
+            { id: "11", type: "2", type_arg: "5" },
+            { id: "12", type: "3", type_arg: "5" },
+            { id: "13", type: "1", type_arg: "9" },
+            { id: "14", type: "2", type_arg: "9" },
+          ],
+        },
+      };
+      const listHtml = serializeLitTemplate(lp.render());
+      assert.equal(listHtml.includes("squareTable"), false);
+      assert.ok(listHtml.includes("compact") && listHtml.includes("narrow-cards"));
+      assert.ok(listHtml.includes("playertablename"));
+      assert.ok(
+        listHtml.includes("Alice") &&
+          listHtml.includes("Bob") &&
+          listHtml.includes("Carol") &&
+          listHtml.includes("Dave"),
+      );
+      assert.equal(listHtml.includes("lp-avatar-wrap"), false);
+      assert.ok(listHtml.includes("last-played-bets"));
+      assert.equal((listHtml.match(/id="?grandtichucolor_1"?/g) || []).length, 1);
+      assert.equal((listHtml.match(/id="?tichucolor_4"?/g) || []).length, 1);
+      assert.ok(
+        listHtml.includes('id="grandtichublack_3"') || listHtml.includes("id=grandtichublack_3"),
+      );
+      assert.ok(
+        listHtml.includes('id="firstoutcolor_2"') || listHtml.includes("id=firstoutcolor_2"),
+      );
+      assert.ok(listHtml.includes('id="icon_hand_1"') || listHtml.includes("id=icon_hand_1"));
+      assert.ok(listHtml.includes('id="icon_star_2"') || listHtml.includes("id=icon_star_2"));
+      assert.equal(listHtml.includes("compact-bet-bg"), false);
+      assert.equal(listHtml.includes("compact-bet-corner"), false);
+
+      (lp as any).squareTable = true;
       (lp as any).compactLayout = true;
       (lp as any).lastCombos = {};
 

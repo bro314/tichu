@@ -217,10 +217,14 @@ export class TichuLastPlayed extends LitElement {
         .last-played-player .last-played-bets {
           line-height: 0;
         }
+        .last-played-player .last-played-bets .icon.big {
+          margin-left: -2px;
+        }
         .last-played-combo {
           display: flex;
           align-items: center;
-          width: 300px;
+          width: auto;
+          min-width: 0;
           min-height: 112.5px;
           flex-grow: 1;
         }
@@ -424,7 +428,7 @@ export class TichuLastPlayed extends LitElement {
         }
         .compact .compact-bet-bg.icon {
           position: absolute;
-          left: 4px;
+          left: -3px;
           top: 50%;
           transform: translateY(-50%);
           z-index: 0;
@@ -436,23 +440,99 @@ export class TichuLastPlayed extends LitElement {
         .compact.narrow-cards .compact-bet-bg.icon {
           --icon-size: 48px;
         }
-        /* Option 2: Right-align cards on narrow active-call seats (< 560px) */
-        .compact.narrow-cards .last-played-container.has-tichu .last-played-combo > tichu-stock,
-        .compact.narrow-cards
-          .last-played-container.has-grand-tichu
-          .last-played-combo
-          > tichu-stock,
-        .compact.narrow-cards
-          .last-played-container.has-tichu
-          .last-played-combo
-          .pass
-          > tichu-stock,
-        .compact.narrow-cards
-          .last-played-container.has-grand-tichu
-          .last-played-combo
-          .pass
-          > tichu-stock {
-          --stock-justify: flex-end;
+        /* Compact List layout (< 720px, !squareTable): horizontal row per seat (desktop-style) */
+        #card-last-played-area.compact:not(.squareTable) {
+          grid-template-columns: minmax(0, 1fr) 60px;
+          grid-template-rows: auto auto auto auto;
+          grid-gap: 5px;
+        }
+        .compact:not(.squareTable) .last-played-container {
+          flex-direction: row;
+          align-items: stretch;
+          padding: 4px 6px;
+          gap: 6px;
+        }
+        .compact:not(.squareTable) .last-played-player {
+          display: flex;
+          flex-direction: column;
+          align-items: stretch;
+          justify-content: flex-start;
+          gap: 3px;
+          width: 112px;
+          padding-right: 0;
+          box-sizing: border-box;
+          flex-shrink: 0;
+          min-width: 0;
+          line-height: 1.15;
+        }
+        .compact.narrow-cards:not(.squareTable) .last-played-player {
+          width: 88px;
+        }
+        .compact:not(.squareTable) .playertablename {
+          font-size: 13px;
+          line-height: 1.2;
+          margin-bottom: 0;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+        }
+        .compact.narrow-cards:not(.squareTable) .playertablename {
+          font-size: 12.5px;
+        }
+        .compact:not(.squareTable) .last-played-player .last-played-icons {
+          gap: 5px;
+          margin-bottom: 0;
+          line-height: 1;
+        }
+        .compact:not(.squareTable) .last-played-player .icon.hand,
+        .compact:not(.squareTable) .last-played-player .icon.star {
+          --icon-size: 14px;
+        }
+        .compact:not(.squareTable) .last-played-player .last-played-icons .count {
+          font-size: 12px;
+          min-width: auto;
+          line-height: 1;
+        }
+        .compact:not(.squareTable) .last-played-player .last-played-bets {
+          display: flex;
+          align-items: center;
+          gap: 4px;
+          margin-top: auto;
+          min-height: 20px;
+        }
+        .compact:not(.squareTable) .last-played-player .last-played-bets .icon.grandtichucolor,
+        .compact:not(.squareTable) .last-played-player .last-played-bets .icon.tichucolor {
+          --icon-size: 48px;
+          display: inline-block;
+          margin-left: -2px;
+        }
+        .compact.narrow-cards:not(.squareTable)
+          .last-played-player
+          .last-played-bets
+          .icon.grandtichucolor,
+        .compact.narrow-cards:not(.squareTable)
+          .last-played-player
+          .last-played-bets
+          .icon.tichucolor {
+          --icon-size: 44px;
+        }
+        .compact:not(.squareTable) .last-played-player .last-played-bets .icon.grandtichublack,
+        .compact:not(.squareTable) .last-played-player .last-played-bets .icon.tichublack,
+        .compact:not(.squareTable) .last-played-player .last-played-bets .icon.firstoutcolor {
+          --icon-size: 20px;
+          display: inline-block;
+        }
+        .compact:not(.squareTable) .last-played-combo {
+          width: auto;
+          flex: 1;
+          min-width: 0;
+          justify-content: flex-start;
+        }
+        .compact:not(.squareTable) .last-played-combo > tichu-stock,
+        .compact:not(.squareTable) .last-played-combo .pass,
+        .compact:not(.squareTable) .last-played-combo .pass > tichu-stock {
+          justify-content: flex-start;
+          --stock-justify: flex-start;
         }
       `,
     ];
@@ -693,6 +773,8 @@ export class TichuLastPlayed extends LitElement {
     const showTichuColor = player.callTichu === 100;
     const showTichuBlack = player.callTichu === -1 && !showGrandTichuColor;
     const isFirstOut = Boolean(id) && this.firstOutPlayerId === id;
+    const isCompactSquare = this.compactLayout && this.squareTable;
+    const isCompactList = this.compactLayout && !this.squareTable;
     const hasCompactOverlapCombo = !combo.passed && combo.cards.length >= 4;
     const stockScale = this.narrowCards ? 0.6 : 0.75;
 
@@ -724,7 +806,7 @@ export class TichuLastPlayed extends LitElement {
       >
         <div class="disabler" style="display: ${isDisablerVisible ? "block" : "none"}"></div>
         ${
-          this.compactLayout
+          isCompactSquare
             ? html`
                 <div class="last-played-player">
                   <div
@@ -817,57 +899,137 @@ export class TichuLastPlayed extends LitElement {
                   </div>
                 </div>
               `
-            : html`
-                <div class="last-played-player">
-                  <div class="playertablename" style=${this.getPlayerNameColorStyle(player.color)}>
-                    ${player.name}
-                  </div>
-                  <div class="last-played-icons">
-                    <span
-                      class="stat-group"
-                      data-tooltip=${_("Cards in hand")}
+            : isCompactList
+              ? html`
+                  <div class="last-played-player">
+                    <div
+                      class="playertablename"
+                      style=${this.getPlayerNameColorStyle(player.color)}
+                      data-tooltip=${player.name}
                       data-tooltip-touch="tap"
                     >
-                      <div class="icon hand" id="icon_hand_${id}"></div>
-                      <div class="count handcount ${id}">${player.handcount}</div>
-                    </span>
-                    <span
-                      class="stat-group"
-                      data-tooltip=${_("Points captured")}
-                      data-tooltip-touch="tap"
+                      ${player.name}
+                    </div>
+                    <div class="last-played-icons">
+                      <span
+                        class="stat-group"
+                        data-tooltip=${_("Cards in hand")}
+                        data-tooltip-touch="tap"
+                      >
+                        <div class="icon hand" id="icon_hand_${id}"></div>
+                        <div class="count handcount ${id}">${player.handcount}</div>
+                      </span>
+                      <span
+                        class="stat-group"
+                        data-tooltip=${_("Points captured")}
+                        data-tooltip-touch="tap"
+                      >
+                        <div class="icon star" id="icon_star_${id}"></div>
+                        <div class="count pointcount ${id}">${player.capturedPoints}</div>
+                      </span>
+                    </div>
+                    <div class="last-played-bets">
+                      ${
+                        showGrandTichuColor
+                          ? html`<div
+                              id="grandtichucolor_${id}"
+                              class="icon grandtichucolor ${id}"
+                              data-tooltip=${_("Grand Tichu bet")}
+                              data-tooltip-touch="tap"
+                            ></div>`
+                          : showGrandTichuBlack
+                            ? html`<div
+                                id="grandtichublack_${id}"
+                                class="icon grandtichublack ${id}"
+                                data-tooltip=${_("Grand Tichu bet yet to be made")}
+                                data-tooltip-touch="tap"
+                              ></div>`
+                            : ""
+                      }
+                      ${
+                        showTichuColor
+                          ? html`<div
+                              id="tichucolor_${id}"
+                              class="icon tichucolor ${id}"
+                              data-tooltip=${_("Tichu bet")}
+                              data-tooltip-touch="tap"
+                            ></div>`
+                          : showTichuBlack
+                            ? html`<div
+                                id="tichublack_${id}"
+                                class="icon tichublack ${id}"
+                                data-tooltip=${_("Tichu bet yet to be made")}
+                                data-tooltip-touch="tap"
+                              ></div>`
+                            : ""
+                      }
+                      ${
+                        isFirstOut
+                          ? html`<div
+                              id="firstoutcolor_${id}"
+                              class="icon firstoutcolor ${id}"
+                              data-tooltip=${_("First player out")}
+                              data-tooltip-touch="tap"
+                            ></div>`
+                          : ""
+                      }
+                    </div>
+                  </div>
+                `
+              : html`
+                  <div class="last-played-player">
+                    <div
+                      class="playertablename"
+                      style=${this.getPlayerNameColorStyle(player.color)}
                     >
-                      <div class="icon star" id="icon_star_${id}"></div>
-                      <div class="count pointcount ${id}">${player.capturedPoints}</div>
-                    </span>
+                      ${player.name}
+                    </div>
+                    <div class="last-played-icons">
+                      <span
+                        class="stat-group"
+                        data-tooltip=${_("Cards in hand")}
+                        data-tooltip-touch="tap"
+                      >
+                        <div class="icon hand" id="icon_hand_${id}"></div>
+                        <div class="count handcount ${id}">${player.handcount}</div>
+                      </span>
+                      <span
+                        class="stat-group"
+                        data-tooltip=${_("Points captured")}
+                        data-tooltip-touch="tap"
+                      >
+                        <div class="icon star" id="icon_star_${id}"></div>
+                        <div class="count pointcount ${id}">${player.capturedPoints}</div>
+                      </span>
+                    </div>
+                    <div class="last-played-bets">
+                      <div
+                        id="grandtichucolor_${id}"
+                        class="icon big grandtichucolor ${id}"
+                        style="display: ${showGrandTichuColor ? "inline-block" : "none"}"
+                        data-tooltip=${_("Grand Tichu bet")}
+                        data-tooltip-touch="tap"
+                      ></div>
+                      <div
+                        id="tichucolor_${id}"
+                        class="icon big tichucolor ${id}"
+                        style="display: ${showTichuColor ? "inline-block" : "none"}"
+                        data-tooltip=${_("Tichu bet")}
+                        data-tooltip-touch="tap"
+                      ></div>
+                    </div>
                   </div>
-                  <div class="last-played-bets">
-                    <div
-                      id="grandtichucolor_${id}"
-                      class="icon big grandtichucolor ${id}"
-                      style="display: ${showGrandTichuColor ? "inline-block" : "none"}"
-                      data-tooltip=${_("Grand Tichu bet")}
-                      data-tooltip-touch="tap"
-                    ></div>
-                    <div
-                      id="tichucolor_${id}"
-                      class="icon big tichucolor ${id}"
-                      style="display: ${showTichuColor ? "inline-block" : "none"}"
-                      data-tooltip=${_("Tichu bet")}
-                      data-tooltip-touch="tap"
-                    ></div>
-                  </div>
-                </div>
-              `
+                `
         }
         <div id="lastcombo_${id}" class="lastcombo last-played-combo">
           ${
-            this.compactLayout && showGrandTichuColor
+            isCompactSquare && showGrandTichuColor
               ? html`<div
                   id="grandtichucolor_${id}"
                   class="icon compact-bet-bg grandtichucolor ${id}"
                   aria-label=${_("Grand Tichu bet")}
                 ></div>`
-              : this.compactLayout && showTichuColor
+              : isCompactSquare && showTichuColor
                 ? html`<div
                     id="tichucolor_${id}"
                     class="icon compact-bet-bg tichucolor ${id}"
